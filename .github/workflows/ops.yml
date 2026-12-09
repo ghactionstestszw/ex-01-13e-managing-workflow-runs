@@ -1,0 +1,73 @@
+name: ops
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Which scenario to run
+        type: choice
+        options: [normal, long, timeout]
+        default: normal
+
+permissions:
+  contents: read
+
+jobs:
+  stable:
+    if: ${{ github.event_name == 'push' || inputs.mode == 'normal' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "stable job, attempt $GITHUB_RUN_ATTEMPT"
+
+  flaky:
+    if: ${{ github.event_name == 'push' || inputs.mode == 'normal' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fails on the first attempt
+        run: |
+          echo "attempt $GITHUB_RUN_ATTEMPT"
+          [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]
+      - name: Optional audit
+        id: audit
+        continue-on-error: true
+        run: exit 3
+      - name: React to the optional audit
+        if: steps.audit.outcome == 'failure'
+        env:
+          OUTCOME: ${{ steps.audit.outcome }}
+          CONCLUSION: ${{ steps.audit.conclusion }}
+        run: echo "::warning title=Audit::outcome=$OUTCOME conclusion=$CONCLUSION"
+
+  deploy:
+    needs: [stable, flaky]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "deploy after attempt $GITHUB_RUN_ATTEMPT"
+
+  long:
+    if: ${{ inputs.mode == 'long' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Long work
+        run: sleep 300
+      - name: Cleanup (always)
+        if: always()
+        run: echo "cleanup ran"
+      - name: Report cancellation
+        if: cancelled()
+        run: echo "run was cancelled"
+      - name: Normal step
+        run: echo "normal step ran"
+
+  timeout:
+    if: ${{ inputs.mode == 'timeout' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: sleep 120
