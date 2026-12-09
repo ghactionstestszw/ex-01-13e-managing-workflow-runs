@@ -65,6 +65,17 @@ jobs:
       - name: Normal step
         run: echo "normal step ran"
 
+  stubborn:
+    if: ${{ always() && inputs.mode == 'long' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Ignore signals
+        if: always()
+        run: |
+          trap '' INT TERM
+          sleep 600
+
   timeout:
     if: ${{ inputs.mode == 'timeout' }}
     runs-on: ubuntu-latest
